@@ -526,3 +526,22 @@ func TestBootstrapCodeTyped(t *testing.T) {
 		Name: "yubikey", Computer: "PC du bureau", Identity: edKey(t).in}
 	assert.Equal(t, 200, h.call("POST", "/v1/bootstrap", "", in, nil))
 }
+
+// Dev mode (ERIA_AUTH_DEV_ADMIN): the admin session lasts 8 h idle, 24 h at most.
+func TestDevAdminLimits(t *testing.T) {
+	h := newHouse(t)
+	h.svc.devAdmin = true
+	pc, _, _ := h.bootstrapAdmin()
+	var id string
+	require.NoError(t, h.svc.store.db.QueryRow(`SELECT id FROM sessions WHERE admin = 1`).Scan(&id))
+	renew := func() int {
+		return h.call("POST", "/v1/sessions/renew", "", map[string]any{"session": id,
+			"proof": h.proof(pc, domainRenew, id), "gesture": true}, nil)
+	}
+	for range 3 {
+		h.now = h.now.Add(7 * time.Hour)
+		assert.Equal(t, 200, renew(), "7 h without a gesture is fine in dev")
+	}
+	h.now = h.now.Add(4 * time.Hour)
+	assert.Equal(t, 403, renew(), "closed after 24 h")
+}

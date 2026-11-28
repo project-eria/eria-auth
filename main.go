@@ -89,6 +89,10 @@ func main() {
 	svc := NewService(store, pepper, key, config.Deployment)
 	svc.notify = ntfy(config.Ntfy)
 	svc.statesApp = config.StatesApp
+	if os.Getenv("ERIA_AUTH_DEV_ADMIN") == "1" {
+		svc.devAdmin = true
+		zlog.Warn().Msg("[main] DEV MODE: admin session closes after 8 h idle / 24 h")
+	}
 	if err := svc.SeedConfig(config.Hide); err != nil {
 		zlog.Fatal().Err(err).Msg("[main] Can't store the first settings")
 	}

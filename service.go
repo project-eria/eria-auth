@@ -29,6 +29,12 @@ var inactivity = map[string]time.Duration{"fixed": 2 * time.Minute, "phone": 5 *
 
 const adminInactivity = 5 * time.Minute
 
+// Admin session limits in dev mode (devAdmin).
+const (
+	devAdminInactivity = 8 * time.Hour
+	devSessionMax      = 24 * time.Hour
+)
+
 // Errors the API maps to statuses. Their text never says which part of a
 // credential was wrong.
 var (
@@ -63,6 +69,9 @@ type Service struct {
 	alerted    map[string]time.Time     // last alert by "<kind>:<app>"
 	burst      bool                     // the « several isolated » alert is on
 	certExpiry time.Time                // of auth's TLS certificate, in the daily summary
+	// devAdmin (ERIA_AUTH_DEV_ADMIN=1, eria-dummy only): the admin session
+	// lasts devAdminInactivity / devSessionMax. Never set on a real house.
+	devAdmin bool
 }
 
 func NewService(store *Store, pepper []byte, key ed25519.PrivateKey, aud string) *Service {

@@ -265,9 +265,16 @@ func (s *Service) Renew(sessionID string, p Proof, gesture bool, out bool) (Sess
 	idle := inactivity[t.Type]
 	if admin {
 		idle = adminInactivity
+		if s.devAdmin {
+			idle = devAdminInactivity
+		}
 	}
 	now := s.now()
-	if reason := closing(now, last, opened, idle, admin && out); reason != "" {
+	max := sessionMax
+	if admin && s.devAdmin {
+		max = devSessionMax
+	}
+	if reason := closing(now, last, opened, idle, max, admin && out); reason != "" {
 		s.closeSession(sessionID, reason)
 		return Session{}, ErrDenied
 	}
@@ -283,11 +290,11 @@ func (s *Service) Renew(sessionID string, p Proof, gesture bool, out bool) (Sess
 }
 
 // closing tells why a session must close now, "" while it lasts.
-func closing(now time.Time, gesture, opened int64, idle time.Duration, outAdmin bool) string {
+func closing(now time.Time, gesture, opened int64, idle, max time.Duration, outAdmin bool) string {
 	switch {
 	case outAdmin:
 		return "out"
-	case now.Sub(time.Unix(opened, 0)) > sessionMax:
+	case now.Sub(time.Unix(opened, 0)) > max:
 		return "max"
 	case now.Sub(time.Unix(gesture, 0)) > idle:
 		return "idle"
