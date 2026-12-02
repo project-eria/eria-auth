@@ -95,7 +95,8 @@ func (s *Service) Summary(day string) (string, error) {
 		if name, ok := names[l.Subject]; ok {
 			byPerson.add(name)
 		}
-		if (l.Type == "guard.denied" || l.Type == "relay.denied") && known[l.Object] {
+		// guard.history: a series refused by service-history, in place of its Thing (§2.11)
+		if (l.Type == "guard.denied" || l.Type == "relay.denied" || l.Type == "guard.history") && known[l.Object] {
 			byThing.add(l.Object)
 		}
 	}

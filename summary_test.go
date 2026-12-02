@@ -26,6 +26,7 @@ func TestSummary(t *testing.T) {
 	at := func(e Entry) { e.At = yesterday; h.svc.store.record(e) }
 	at(Entry{Type: "guard.denied", Subject: "profil:1", Object: "urn:eria:garage:1", Result: "denied", Reason: "step 7"})
 	at(Entry{Type: "relay.denied", Subject: "term:t1", Object: "urn:eria:garage:1", Result: "denied"})
+	at(Entry{Type: "guard.history", Subject: "profil:1", Object: "urn:eria:garage:1", Result: "denied", Reason: "step 7"})
 	at(Entry{Type: "session.pin", Subject: "profil:1", Result: "denied"})
 	at(Entry{Type: "guard.confirmable", Subject: "profil:1", Object: "urn:eria:garage:1", Detail: "action open outside grant:thing:urn:eria:garage:1"})
 	at(Entry{Type: "guard.confirmable", Subject: "profil:1", Object: "urn:eria:garage:1", Detail: "action open"})
@@ -38,9 +39,9 @@ func TestSummary(t *testing.T) {
 	text := h.alert[0]
 	for _, want := range []string{
 		"Résumé quotidien du 2026-11-04",
-		"Refus : 3",
-		"- par personne : Paul 2",
-		"- par appareil : urn:eria:garage:1 2",
+		"Refus : 4",
+		"- par personne : Paul 3",
+		"- par appareil : urn:eria:garage:1 3", // a series refused counts for its Thing
 		"Commandes confirmables : 2 (dont 1 hors de la maison)",
 		"- Paul : thing:urn:eria:garage:1 sur urn:eria:garage:1",
 		"- urn:eria:garage:1 : 2", // no capability adopted: no default, no rule
