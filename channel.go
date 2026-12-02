@@ -179,6 +179,9 @@ type SimulateOut struct {
 	// was enough), and the step it would have ended at then.
 	Grant       string `json:"grant,omitempty"`
 	WithoutStep int    `json:"withoutStep,omitempty"`
+	// An app reading under its grant: the grant is the right, the table is
+	// not looked at (§1.3); then no place nor level needed to explain.
+	GrantAlone bool `json:"grantAlone,omitempty"`
 	// Past step 5: where the request comes from (local, remote, outside)
 	// and the level the function requires there (0: nobody), for the
 	// admin's explanation of a refusal.
@@ -283,6 +286,9 @@ func (s *Service) Simulate(in SimulateIn) (SimulateOut, error) {
 				}
 			}
 		}
+	}
+	if in.App != "" && d.Allow && op == string(authz.Read) && out.Grant != "" {
+		out.GrantAlone, out.Place, out.Need = true, "", 0
 	}
 	if d.Claims.Lvl != nil {
 		out.Level = *d.Claims.Lvl

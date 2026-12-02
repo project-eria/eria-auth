@@ -94,7 +94,11 @@ func TestPersonGrants(t *testing.T) {
 	require.NoError(t, err)
 	out, err = h.svc.Simulate(SimulateIn{App: "a1", Thing: "urn:eria:garage:1", Key: "property/closed/read"})
 	require.NoError(t, err)
-	assert.Equal(t, SimulateOut{Allow: true, Level: 9, Grant: "thing:urn:eria:garage:1:read", WithoutStep: 7, Place: "remote", Need: 1}, out)
+	assert.Equal(t, SimulateOut{Allow: true, Level: 9, Grant: "thing:urn:eria:garage:1:read", WithoutStep: 7, GrantAlone: true}, out)
+	// Its grant is the right, even on a function the table gives to nobody
+	out, err = h.svc.Simulate(SimulateIn{App: "a1", Thing: "urn:eria:garage:1", Key: "property/unclassified/read"})
+	require.NoError(t, err)
+	assert.Equal(t, SimulateOut{Allow: true, Level: 9, Grant: "thing:urn:eria:garage:1:read", WithoutStep: 7, GrantAlone: true}, out)
 	out, err = h.svc.Simulate(SimulateIn{App: "a1", Thing: "urn:eria:garage:1", Key: "action/open/invoke"})
 	require.NoError(t, err)
 	assert.False(t, out.Allow)

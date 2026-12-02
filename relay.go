@@ -58,7 +58,7 @@ func (s *Service) RelayToken(r *http.Request, challenge string, sig []byte, thin
 	s.mu.Lock()
 	s.relayToken[which] = s.now().Unix()
 	s.mu.Unlock()
-	tok, c, err := s.serviceToken(auth.AppSubject+"eria-ui-server-"+which, thing, grants, s.now())
+	tok, c, err := s.serviceToken(auth.RelaySubject+which, thing, grants, s.now())
 	if err == nil {
 		s.store.record(Entry{Type: "token.service", Subject: c.Sub, Object: thing, Jti: c.Jti, Detail: strings.Join(c.Grants, " ")})
 	}

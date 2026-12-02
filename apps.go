@@ -43,7 +43,7 @@ func (s *Service) RegisterAppKey(signed auth.Signed) error {
 		s.alertOnce("signature:coordinator", "Signature invalide : coordinateur")
 		return ErrDenied
 	}
-	if auth.ValidGrants(k.Grants) != nil {
+	if auth.ValidAppGrants(k.Grants) != nil { // named Things only, never a room
 		return ErrInvalid
 	}
 	if k.Grants == nil {
@@ -176,18 +176,20 @@ func (s *Service) findThing(thing string) (ThingRecord, error) {
 }
 
 // appToken is the token of app id for thing, carrying only the app's
-// grants on it: smaller, and worthless at any other Thing.
+// grants on it: smaller, and worthless at any other Thing. None on a Thing
+// the admin did not adopt, as for the relays (relayGrants): a service reads
+// what its exact grant names whatever the table says (AUTH-DESIGN §1.3), so
+// taking a Thing out of adoption must cut the apps too.
 func (s *Service) appToken(id, thing string, now time.Time) (string, auth.Claims, error) {
 	var raw string
 	s.store.db.QueryRow(`SELECT grants FROM apps WHERE id = ?`, id).Scan(&raw)
 	var all, grants []string
 	json.Unmarshal([]byte(raw), &all)
-	if thing != "" {
-		t, _ := s.thing(thing)
+	if t, _ := s.thing(thing); t.Adopted {
 		for _, g := range all {
 			scope, rest, _ := strings.Cut(g, ":")
 			selector := rest[:strings.LastIndexByte(rest, ':')] // grammar checked at registration
-			if scope == "thing" && selector == t.ID || scope == "room" && slices.Contains(t.Zones, selector) {
+			if scope == "thing" && selector == t.ID {
 				grants = append(grants, g)
 			}
 		}

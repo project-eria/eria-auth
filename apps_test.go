@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -231,7 +232,9 @@ func TestAppGrants(t *testing.T) {
 	const garage = "urn:eria:garage:1"
 
 	assert.ErrorIs(t, register("piscine:*"), ErrInvalid, "outside the grammar")
-	require.NoError(t, register("room:piscine:*", "room:garage:read"))
+	assert.ErrorIs(t, register("room:garage:read"), ErrInvalid, "an app's grant names a Thing, not a room")
+	const pool = "thing:urn:eria:piscine:1:*"
+	require.NoError(t, register(pool, "thing:"+garage+":read"))
 	c := token("")
 	assert.Empty(t, c.Grants, "the coordinator's token: no grants")
 	assert.Empty(t, c.Thing)
@@ -239,7 +242,7 @@ func TestAppGrants(t *testing.T) {
 	// the DNS-SD instance (the id without "urn:") names it too.
 	c = token("eria:garage:1")
 	assert.Equal(t, garage, c.Thing)
-	assert.Equal(t, []string{"room:garage:read"}, c.Grants)
+	assert.Equal(t, []string{"thing:" + garage + ":read"}, c.Grants)
 	assert.Equal(t, int64(5*60), c.Exp-c.Iat)
 	ch, _ := h.svc.ServiceChallenge(key.KID())
 	_, err := h.svc.ServiceToken(key.KID(), ch, ed25519.Sign(priv, auth.ServiceProof(ch, h.svc.kid)), "urn:eria:nowhere")
@@ -247,15 +250,25 @@ func TestAppGrants(t *testing.T) {
 
 	// A grant added: the tokens stay.
 	h.now = h.now.Add(time.Second)
-	require.NoError(t, register("room:piscine:*", "room:garage:read", "thing:"+garage+":invoke"))
+	require.NoError(t, register(pool, "thing:"+garage+":read", "thing:"+garage+":invoke"))
 	assert.False(t, h.svc.revoked(c))
 	c = token(garage)
-	require.NoError(t, register("room:piscine:*", "thing:"+garage+":read"))
+	require.NoError(t, register(pool, "thing:"+garage+":read"))
 	assert.True(t, h.svc.revoked(c), "a grant removed")
 	h.now = h.now.Add(time.Second)
 	c = token(garage)
 	assert.Equal(t, []string{"thing:" + garage + ":read"}, c.Grants)
 	assert.False(t, h.svc.revoked(c), "the next token carries the new set")
+
+	// A Thing the admin did not adopt: no grant on it in the token, even an
+	// exact one (a service reads what its exact grant names).
+	const second = "urn:eria:garage:2"
+	require.NoError(t, h.svc.ReceiveTD(mustTD(t, strings.ReplaceAll(garageTD, garage, second)), ""))
+	h.now = h.now.Add(time.Second)
+	require.NoError(t, register("thing:"+garage+":read", "thing:"+second+":read"))
+	assert.Empty(t, token(second).Grants, "not adopted")
+	require.NoError(t, h.svc.AdoptThing(second))
+	assert.Equal(t, []string{"thing:" + second + ":read"}, token(second).Grants, "adopted")
 }
 
 func mustTD(t *testing.T, raw string) TDIn {

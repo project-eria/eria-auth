@@ -167,6 +167,9 @@ func TestRelayToken(t *testing.T) {
 	assert.Equal(t, []string{"room:garage:read"}, tc.Grants)
 	_, tc = token(key, "urn:eria:meteo:1")
 	assert.Equal(t, []string{"thing:urn:eria:meteo:1:read"}, tc.Grants, "no room: the Thing itself")
+	// The Things leave it out of "an app's read grant is its right" by this
+	// subject: renaming it would open that rule to the relays, silently.
+	assert.Equal(t, auth.RelaySubject+"interieur", tc.Sub)
 	_, tc = token(key, "urn:eria:new:1")
 	assert.Empty(t, tc.Grants, "not adopted")
 	code, _ = token(key, "urn:eria:inconnu:1")
