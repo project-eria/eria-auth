@@ -145,7 +145,11 @@ func TestAdminSession(t *testing.T) {
 	assert.Len(t, list, 1)
 	assert.Equal(t, 403, h.call("GET", "/v1/profiles", "", nil, nil))
 
-	// A wrong passphrase counts on the terminal's counter.
+	// A wrong passphrase counts on the terminal's counter: the third one waits.
+	for range 2 {
+		assert.Equal(t, 403, h.call("POST", "/v1/admin/open", "", map[string]any{
+			"proof": h.proof(pc, domainAdminOpen, ""), "passphrase": "wrong horse battery"}, nil))
+	}
 	assert.Equal(t, 429, h.call("POST", "/v1/admin/open", "", map[string]any{
 		"proof": h.proof(pc, domainAdminOpen, ""), "passphrase": "wrong horse battery"}, nil))
 	assert.Equal(t, 429, h.call("POST", "/v1/admin/open", "", map[string]any{
@@ -205,7 +209,11 @@ func TestEnrollAndSessions(t *testing.T) {
 		return code, s
 	}
 	code, _ := sessionOf("0000")
-	assert.Equal(t, 429, code)
+	assert.Equal(t, 403, code, "first wrong PIN: try again at once")
+	code, _ = sessionOf("0000")
+	assert.Equal(t, 403, code)
+	code, _ = sessionOf("0000")
+	assert.Equal(t, 429, code, "third wrong PIN in a row")
 	code, _ = sessionOf("4827")
 	assert.Equal(t, 429, code, "the terminal waits 1 min")
 	h.now = h.now.Add(time.Minute)

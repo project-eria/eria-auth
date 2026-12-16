@@ -135,13 +135,19 @@ func (s *Service) tryTerminal(t Terminal) error {
 	return nil
 }
 
-// failTerminal counts a wrong secret: the wait doubles from 1 min to 1 h.
-// The profile is never locked.
+// freeTries wrong secrets in a row cost nothing; then the terminal waits.
+const freeTries = 3
+
+// failTerminal counts a wrong secret: from the third one in a row, the wait
+// doubles from 1 min to 1 h. The profile is never locked.
 func (s *Service) failTerminal(t Terminal) error {
 	var failures int
 	s.store.db.QueryRow(`SELECT pin_failures FROM terminals WHERE id = ?`, t.ID).Scan(&failures)
 	failures++
-	wait := min(time.Minute<<min(failures-1, 6), time.Hour)
+	wait := time.Duration(0)
+	if failures >= freeTries {
+		wait = min(time.Minute<<min(failures-freeTries, 6), time.Hour)
+	}
 	now := s.now()
 	s.store.db.Exec(`UPDATE terminals SET pin_failures = ?, pin_until = ?, pin_last = ? WHERE id = ?`,
 		failures, now.Add(wait).Unix(), now.Unix(), t.ID)
@@ -150,6 +156,9 @@ func (s *Service) failTerminal(t Terminal) error {
 	s.store.changed()
 	if failures == 5 {
 		s.notify("5 échecs de PIN : " + t.Name)
+	}
+	if wait == 0 {
+		return ErrDenied // a wrong secret, tried again at once
 	}
 	return &RetryError{wait}
 }
