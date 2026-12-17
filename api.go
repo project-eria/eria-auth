@@ -128,20 +128,7 @@ func (s *Service) Handler() http.Handler {
 		c, err := s.Config()
 		reply(w, c, err)
 	})
-	// Pages: level ≤ 1 and a signed-in person, never a terminal token, inner
-	// relay only (§3.6); or the admin.
-	pageEditor := func(h http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			c, err := s.authenticate(bearer(r), authz.Relay)
-			person := err == nil && c.Profile == auth.ProfilePerson && *c.Lvl <= 1
-			if _, err := s.asAdmin(bearer(r)); (err != nil && !person) || isOut(r) {
-				reply(w, nil, ErrDenied)
-				return
-			}
-			h(w, r)
-		}
-	}
-	// A page: as above, or the owner of a terminal, for the profile given to it (pageWriter).
+	// A page: level ≤ 1 and a signed-in person (inner relay only, §3.6), the admin, or the owner of a terminal, for the profile given to it (pageWriter).
 	mux.HandleFunc("POST /v1/pages", handle(func(r *http.Request, in Page) (any, error) {
 		profile := in.TerminalProfile
 		if in.ID != "" {
@@ -310,14 +297,9 @@ func (s *Service) Handler() http.Handler {
 	}
 	mux.HandleFunc("PATCH /v1/terminals/{id}/screen", admin(handle(func(r *http.Request, in struct {
 		Screen          string
-		HomePage        string
 		TerminalProfile string
-		Aspect          string
 	}) (any, error) {
-		return nil, s.SetScreen(r.PathValue("id"), in.Screen, in.HomePage, in.TerminalProfile, in.Aspect)
-	})))
-	mux.HandleFunc("PUT /v1/config/home-page", pageEditor(handle(func(r *http.Request, in struct{ Page string }) (any, error) {
-		return nil, s.SetHomePage(in.Page)
+		return nil, s.SetScreen(r.PathValue("id"), in.Screen, in.TerminalProfile)
 	})))
 	mux.HandleFunc("PUT /v1/config/levels", admin(handle(func(r *http.Request, in []Level) (any, error) {
 		return nil, s.SetLevels(in)

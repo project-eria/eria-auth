@@ -42,7 +42,7 @@ func (s *Store) migrateConfig() error {
 		return err
 	}
 	// The screen of a terminal (watch, phone, tablet…), apart from its kind.
-	for _, column := range []string{"screen", "detected_screen", "home_page", "aspect"} {
+	for _, column := range []string{"screen", "detected_screen"} {
 		var n int
 		s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('terminals') WHERE name = ?`, column).Scan(&n)
 		if n == 0 {
@@ -51,6 +51,11 @@ func (s *Store) migrateConfig() error {
 			}
 		}
 	}
+	// Start page and aspect belong to the configuration now, not the terminal nor the house.
+	for _, column := range []string{"home_page", "aspect"} {
+		s.db.Exec(`ALTER TABLE terminals DROP COLUMN ` + column) // fails once gone: fine
+	}
+	s.db.Exec(`DELETE FROM options WHERE key = 'homePage'`)
 	return nil
 }
 
@@ -251,17 +256,6 @@ func (s *Service) DeletePage(id string) error {
 	return nil
 }
 
-// knownPage accepts "" (no choice) or an existing page.
-func (s *Service) knownPage(id string) error {
-	if id == "" {
-		return nil
-	}
-	if _, err := s.page(id); err != nil {
-		return Invalid("unknown page")
-	}
-	return nil
-}
-
 // --- Settings ---
 
 type Context struct {
@@ -280,13 +274,9 @@ type TerminalScreen struct {
 	Name           string `json:"name"`
 	Screen         string `json:"screen"`         // "" = detected
 	DetectedScreen string `json:"detectedScreen"` // reported by the app
-	HomePage       string `json:"homePage"`       // "" = the house's start page
 	// The profile the admin gave it ("" = the default one), and its owner (a phone's person, 0: none).
 	TerminalProfile string `json:"terminalProfile"`
 	Owner           int64  `json:"owner"`
-	// The aspect of its theme the admin chose for it ("" = the pages' own): a slow
-	// terminal may take a lighter one without copying its pages.
-	Aspect string `json:"aspect"`
 }
 
 // Screens are the sizes of terminal, smallest to largest (PLAN §5.4).
@@ -296,7 +286,6 @@ var screens = []string{"watch", "phone", "tablet", "wall-tablet", "desktop", "tv
 type InterfaceConfig struct {
 	Version   int64            `json:"version"`
 	Pages     []Page           `json:"pages"`
-	HomePage  string           `json:"homePage"`
 	Contexts  []Context        `json:"contexts"`
 	Levels    []Level          `json:"levels"`
 	Hidden    []string         `json:"hidden"`
@@ -318,7 +307,6 @@ func (s *Service) Config() (InterfaceConfig, error) {
 	if c.TerminalProfiles, err = s.terminalProfiles(); err != nil {
 		return c, err
 	}
-	s.store.db.QueryRow(`SELECT value FROM options WHERE key = 'homePage'`).Scan(&c.HomePage)
 	query := func(q string, scan func(*sql.Rows)) error {
 		rows, err := s.store.db.Query(q)
 		if err != nil {
@@ -351,9 +339,9 @@ func (s *Service) Config() (InterfaceConfig, error) {
 			r.Scan(&m.ID, &m.URL)
 			c.Manual = append(c.Manual, m)
 		}),
-		query(`SELECT id, name, screen, detected_screen, home_page, terminal_profile, coalesce(owner, 0), aspect FROM terminals WHERE status = 'active' ORDER BY name`, func(r *sql.Rows) {
+		query(`SELECT id, name, screen, detected_screen, terminal_profile, coalesce(owner, 0) FROM terminals WHERE status = 'active' ORDER BY name`, func(r *sql.Rows) {
 			var t TerminalScreen
-			r.Scan(&t.ID, &t.Name, &t.Screen, &t.DetectedScreen, &t.HomePage, &t.TerminalProfile, &t.Owner, &t.Aspect)
+			r.Scan(&t.ID, &t.Name, &t.Screen, &t.DetectedScreen, &t.TerminalProfile, &t.Owner)
 			c.Terminals = append(c.Terminals, t)
 		}),
 		query(`SELECT id, setpoint_timeout FROM things WHERE setpoint_timeout > 0`, func(r *sql.Rows) {
@@ -362,16 +350,6 @@ func (s *Service) Config() (InterfaceConfig, error) {
 			r.Scan(&id, &seconds)
 			c.SetpointTimeouts[id] = seconds
 		}))
-}
-
-func (s *Service) SetHomePage(id string) error {
-	if err := s.knownPage(id); err != nil {
-		return err
-	}
-	s.store.db.Exec(`INSERT INTO options (key, value) VALUES ('homePage', ?)
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, id)
-	s.configChanged("config.homePage", id)
-	return nil
 }
 
 // SetContexts replaces the list, in display order: manager-contexts' (its
@@ -447,18 +425,10 @@ func (s *Service) RemoveManual(id string) error {
 // aspectID is the shape of an aspect id of a theme (nuit, ardoise-dark…).
 var aspectID = regexp.MustCompile(`^[a-z0-9-]{0,64}$`)
 
-// SetScreen is the admin's choice of screen, start page, profile and aspect for
-// a terminal. The aspect is not checked against the themes (auth does not know
-// them): the app falls back to the page's own when the theme has no such aspect.
-func (s *Service) SetScreen(id string, screen, homePage, profile, aspect string) error {
+// SetScreen is the admin's choice of screen and profile for a terminal.
+func (s *Service) SetScreen(id string, screen, profile string) error {
 	if screen != "" && !slices.Contains(screens, screen) {
 		return Invalid("unknown screen")
-	}
-	if !aspectID.MatchString(aspect) {
-		return Invalid("invalid aspect")
-	}
-	if err := s.knownPage(homePage); err != nil {
-		return err
 	}
 	// A profile only of the terminal's screen format (the one chosen, else detected).
 	if profile != "" {
@@ -474,7 +444,7 @@ func (s *Service) SetScreen(id string, screen, homePage, profile, aspect string)
 			return Invalid("the profile is not for this terminal's screen")
 		}
 	}
-	res, _ := s.store.db.Exec(`UPDATE terminals SET screen = ?, home_page = ?, terminal_profile = ?, aspect = ? WHERE id = ?`, screen, homePage, profile, aspect, id)
+	res, _ := s.store.db.Exec(`UPDATE terminals SET screen = ?, terminal_profile = ? WHERE id = ?`, screen, profile, id)
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}

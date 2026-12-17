@@ -133,7 +133,8 @@ func (s *Service) terminalProfiles() ([]TerminalProfile, error) {
 }
 
 // SaveTerminalProfile creates a profile (empty id) or renames it and sets its
-// start page; format, theme and aspect stay as created.
+// start page and aspect (one of its theme's, applied to all its pages); format
+// and theme stay as created.
 func (s *Service) SaveTerminalProfile(in TerminalProfile) (TerminalProfile, error) {
 	name := strings.TrimSpace(in.Name)
 	if name == "" || len(name) > maxPageTitle {
@@ -141,6 +142,9 @@ func (s *Service) SaveTerminalProfile(in TerminalProfile) (TerminalProfile, erro
 	}
 	if in.Role != "" && !slices.Contains(profileRoles, in.Role) {
 		return TerminalProfile{}, Invalid("unknown role")
+	}
+	if !aspectID.MatchString(in.Aspect) {
+		return TerminalProfile{}, Invalid("invalid aspect")
 	}
 	if in.ID == "" {
 		if !slices.Contains(profileFormats, in.Format) {
@@ -160,8 +164,12 @@ func (s *Service) SaveTerminalProfile(in TerminalProfile) (TerminalProfile, erro
 	if err != nil {
 		return stored, err
 	}
-	if in.Format != stored.Format || in.Theme != stored.Theme || in.Aspect != stored.Aspect {
-		return TerminalProfile{}, Invalid("format, theme and aspect are fixed at creation")
+	if in.Format != stored.Format || in.Theme != stored.Theme {
+		return TerminalProfile{}, Invalid("format and theme are fixed at creation")
+	}
+	aspect := in.Aspect
+	if aspect == "" {
+		aspect = stored.Aspect
 	}
 	if in.HomePage != "" {
 		if p, err := s.page(in.HomePage); err != nil || p.TerminalProfile != in.ID {
@@ -172,7 +180,7 @@ func (s *Service) SaveTerminalProfile(in TerminalProfile) (TerminalProfile, erro
 	if role == "" {
 		role = stored.Role
 	}
-	s.store.db.Exec(`UPDATE terminal_profiles SET name = ?, home_page = ?, role = ? WHERE id = ?`, name, in.HomePage, role, in.ID)
+	s.store.db.Exec(`UPDATE terminal_profiles SET name = ?, home_page = ?, aspect = ?, role = ? WHERE id = ?`, name, in.HomePage, aspect, role, in.ID)
 	s.configChanged("profile.update", in.ID)
 	return s.terminalProfile(in.ID)
 }

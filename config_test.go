@@ -44,9 +44,7 @@ func TestConfig(t *testing.T) {
 	require.Equal(t, 200, h.call("GET", fmt.Sprintf("/v1/config?since=%d", before.Version), "", nil, &after))
 	assert.Len(t, after.Pages, 1)
 
-	// The start page is the page editors'; the other settings the admin's.
-	assert.Equal(t, 403, h.call("PUT", "/v1/config/home-page", child, map[string]string{"page": saved.ID}, nil))
-	require.Equal(t, 200, h.call("PUT", "/v1/config/home-page", admin, map[string]string{"page": saved.ID}, nil))
+	// The other settings are the admin's.
 	assert.Equal(t, 400, h.call("PUT", "/v1/config/hidden", admin, []string{"["}, nil))
 
 	// The app reports its screen with its own token.
@@ -54,7 +52,6 @@ func TestConfig(t *testing.T) {
 	h.call("GET", "/v1/config", "", nil, &after)
 	require.Len(t, after.Terminals, 1)
 	assert.Equal(t, "desktop", after.Terminals[0].DetectedScreen)
-	assert.Equal(t, saved.ID, after.HomePage)
 
 	var names []Profile
 	require.Equal(t, 200, h.call("GET", "/v1/profiles/names", "", nil, &names))

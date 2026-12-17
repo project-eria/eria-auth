@@ -50,13 +50,6 @@ func TestTerminalProfiles(t *testing.T) {
 		"a phone profile on a desktop screen")
 	require.Equal(t, 200, h.call("PATCH", "/v1/terminals/"+h.pcID(pc)+"/screen", admin, map[string]string{"screen": "phone", "terminalProfile": phone.ID}, nil))
 
-	// Its own aspect (a lighter one for a slow terminal), read back by the relays; a malformed id is refused.
-	assert.Equal(t, 400, h.call("PATCH", "/v1/terminals/"+h.pcID(pc)+"/screen", admin, map[string]string{"screen": "phone", "terminalProfile": phone.ID, "aspect": "../x"}, nil))
-	require.Equal(t, 200, h.call("PATCH", "/v1/terminals/"+h.pcID(pc)+"/screen", admin, map[string]string{"screen": "phone", "terminalProfile": phone.ID, "aspect": "nuit-sobre"}, nil))
-	require.Equal(t, 200, h.call("GET", "/v1/config", "", nil, &c))
-	require.Len(t, c.Terminals, 1)
-	assert.Equal(t, "nuit-sobre", c.Terminals[0].Aspect)
-
 	require.Equal(t, 200, h.call("POST", "/v1/pages", child, mine, &mine))
 	assert.Equal(t, 403, h.call("POST", "/v1/pages", child, home, nil), "another profile")
 	renamed := phone
@@ -69,6 +62,16 @@ func TestTerminalProfiles(t *testing.T) {
 	phone.HomePage = mine.ID
 	require.Equal(t, 200, h.call("POST", "/v1/terminal-profiles", child, phone, &phone))
 	assert.Equal(t, mine.ID, phone.HomePage)
+
+	// Its aspect changes (a lighter one for slow terminals), its theme stays; a malformed id is refused.
+	phone.Aspect = "../x"
+	assert.Equal(t, 400, h.call("POST", "/v1/terminal-profiles", admin, phone, nil))
+	phone.Aspect = "nuit-sobre"
+	require.Equal(t, 200, h.call("POST", "/v1/terminal-profiles", admin, phone, &phone))
+	assert.Equal(t, "nuit-sobre", phone.Aspect)
+	phone.Theme = "base"
+	assert.Equal(t, 400, h.call("POST", "/v1/terminal-profiles", admin, phone, nil), "the theme stays")
+	phone.Theme = "hex"
 
 	// Deleting the profile deletes its pages and frees its terminals; the default one stays.
 	assert.Equal(t, 403, h.call("DELETE", "/v1/terminal-profiles/"+phone.ID, parent, nil, nil), "the admin's")
